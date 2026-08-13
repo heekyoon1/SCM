@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { calculatePlan } from "../lib/domain/calculate-plan";
 import type { CalculationOutput } from "../lib/domain/types";
 import { demoPlan, sourceSummary } from "../lib/demo-data";
+import { confirmDemandSources, type DemandSourceRow, type DemandSourceType } from "../lib/domain/demand-confirmation";
 
 type View = "dashboard" | "setup" | "demand" | "inventory" | "masters" | "calculation" | "exceptions" | "report";
 
@@ -53,20 +54,43 @@ export default function ProcurementApp() {
   const [view, setView] = useState<View>("dashboard");
   const [status, setStatus] = useState("작성중");
   const [demandConfirmed, setDemandConfirmed] = useState(false);
+  const [demandSources, setDemandSources] = useState<DemandSourceRow[]>([
+    { id: "ol-a3", sourceType: "OL", itemCode: "DEV-A3", model: "A3-A", kind: "device", needMonth: "2026-10", qty: 100, status: "확정", note: "영업 1팀 제출" },
+    { id: "sfdc-a3", sourceType: "SFDC", itemCode: "DEV-A3", model: "A3-A", kind: "device", needMonth: "2026-10", qty: 15, status: "확정", note: "중요 Pipeline" },
+    { id: "bulk-a3", sourceType: "Bulk-deal", itemCode: "DEV-A3", model: "A3-A", kind: "device", needMonth: "2026-10", qty: 10, status: "조건부", note: "사전재고 확보 여부" },
+    { id: "meeting-a3", sourceType: "수급회의", itemCode: "DEV-A3", model: "A3-A", kind: "device", needMonth: "2026-10", qty: 5, status: "확정", note: "회의 조정분" },
+    { id: "ol-a4", sourceType: "OL", itemCode: "DEV-A4", model: "A4-B", kind: "device", needMonth: "2026-10", qty: 85, status: "확정", note: "영업 1팀 제출" },
+  ]);
+  const [demandSourceTab, setDemandSourceTab] = useState<DemandSourceType>("OL");
+  const [demandErrors, setDemandErrors] = useState<string[]>([]);
+  const [plan, setPlan] = useState(demoPlan);
   const [inventoryConfirmed, setInventoryConfirmed] = useState(false);
   const [calculation, setCalculation] = useState<CalculationOutput | null>(null);
   const [approved, setApproved] = useState(false);
   const [adjustment, setAdjustment] = useState<Record<string, number>>({});
 
-  const result = useMemo(() => calculation ?? calculatePlan(demoPlan), [calculation]);
+  const result = useMemo(() => calculation ?? calculatePlan(plan), [calculation, plan]);
   const finalRows = result.rows.map((row) => ({ ...row, finalQty: adjustment[row.itemCode] ?? row.finalQty, amount: (adjustment[row.itemCode] ?? row.finalQty) * row.unitPrice }));
   const finalTotal = finalRows.reduce((sum, row) => sum + row.amount, 0);
   const finalDevice = finalRows.filter((row) => row.category === "device").reduce((sum, row) => sum + row.amount, 0);
 
   function go(next: View) { setView(next); }
-  function confirmDemand() { setDemandConfirmed(true); setStatus("수요입력완료"); }
+  function updateDemandSource(id: string, patch: Partial<DemandSourceRow>) {
+    if (demandConfirmed) return;
+    setDemandSources((current) => current.map((row) => row.id === id ? { ...row, ...patch } : row));
+    setDemandErrors([]);
+  }
+  function confirmDemand() {
+    const confirmation = confirmDemandSources(demandSources, new Set(plan.rules.map((rule) => rule.itemCode)), new Set(plan.demand.map((line) => line.model)), "2026-08");
+    setDemandErrors(confirmation.errors);
+    if (!confirmation.valid) return;
+    setPlan((current) => ({ ...current, demand: confirmation.demand.map((line) => ({ ...line, priorOlQty: current.demand.find((old) => old.itemCode === line.itemCode)?.priorOlQty ?? 0, priorPriorOlQty: current.demand.find((old) => old.itemCode === line.itemCode)?.priorPriorOlQty ?? 0 })) }));
+    setCalculation(null);
+    setDemandConfirmed(true);
+    setStatus("수요입력완료");
+  }
   function confirmInventory() { setInventoryConfirmed(true); setStatus("재고입력완료"); }
-  function runCalculation() { setCalculation(calculatePlan(demoPlan)); setStatus("계산완료"); setView("calculation"); }
+  function runCalculation() { setCalculation(calculatePlan(plan)); setStatus("계산완료"); setView("calculation"); }
   function approvePlan() { setApproved(true); setStatus("확정"); }
   function downloadReport() {
     const lines = [["품목코드", "품목명", "구분", "최종발주량", "단가", "발주금액"], ...finalRows.map((row) => [row.itemCode, row.itemName, categoryLabel[row.category], String(row.finalQty), String(row.unitPrice), String(row.amount)])];
@@ -83,7 +107,7 @@ export default function ProcurementApp() {
     </aside>
     <main className="main">
       <header className="topbar"><div className="crumb">SCM Workspace <span> / </span> {currentLabel}</div><div className="topbar-right"><span>마지막 저장 2026-08-13 11:52</span><div className="avatar">SC</div></div></header>
-      <div className="content"><PageHead view={view} onPrimary={() => view === "dashboard" ? go("setup") : view === "calculation" ? runCalculation() : go("calculation")} />{renderView(view, { status, result, finalRows, finalTotal, finalDevice, demandConfirmed, inventoryConfirmed, approved, go, confirmDemand, confirmInventory, runCalculation, approvePlan, downloadReport, adjustment, setAdjustment })}</div>
+      <div className="content"><PageHead view={view} onPrimary={() => view === "dashboard" ? go("setup") : view === "calculation" ? runCalculation() : go("calculation")} />{renderView(view, { status, result, finalRows, finalTotal, finalDevice, demandConfirmed, inventoryConfirmed, approved, go, confirmDemand, confirmInventory, runCalculation, approvePlan, downloadReport, adjustment, setAdjustment, demandSources, demandSourceTab, setDemandSourceTab, updateDemandSource, demandErrors })}</div>
     </main>
   </div>;
 }
@@ -103,12 +127,12 @@ function PageHead({ view, onPrimary }: { view: View; onPrimary: () => void }) {
   return <div className="page-head"><div><div className="eyebrow">{data.eyebrow}</div><h1>{data.title}</h1><p className="page-desc">{data.desc}</p></div>{data.action && <div className="head-actions"><button className={view === "report" ? "btn primary" : "btn primary"} onClick={onPrimary}>{data.action}</button></div>}</div>;
 }
 
-type ViewProps = { status: string; result: CalculationOutput; finalRows: CalculationOutput["rows"]; finalTotal: number; finalDevice: number; demandConfirmed: boolean; inventoryConfirmed: boolean; approved: boolean; go: (view: View) => void; confirmDemand: () => void; confirmInventory: () => void; runCalculation: () => void; approvePlan: () => void; downloadReport: () => void; adjustment: Record<string, number>; setAdjustment: React.Dispatch<React.SetStateAction<Record<string, number>>> };
+type ViewProps = { status: string; result: CalculationOutput; finalRows: CalculationOutput["rows"]; finalTotal: number; finalDevice: number; demandConfirmed: boolean; inventoryConfirmed: boolean; approved: boolean; go: (view: View) => void; confirmDemand: () => void; confirmInventory: () => void; runCalculation: () => void; approvePlan: () => void; downloadReport: () => void; adjustment: Record<string, number>; setAdjustment: React.Dispatch<React.SetStateAction<Record<string, number>>>; demandSources: DemandSourceRow[]; demandSourceTab: DemandSourceType; setDemandSourceTab: React.Dispatch<React.SetStateAction<DemandSourceType>>; updateDemandSource: (id: string, patch: Partial<DemandSourceRow>) => void; demandErrors: string[] };
 
 function renderView(view: View, props: ViewProps) {
   switch (view) {
     case "setup": return <SetupView {...props} />;
-    case "demand": return <DemandView {...props} />;
+    case "demand": return <DemandViewInteractive {...props} />;
     case "inventory": return <InventoryView {...props} />;
     case "masters": return <MastersView {...props} />;
     case "calculation": return <CalculationView {...props} />;
@@ -124,6 +148,23 @@ function DashboardView({ result, finalTotal, status, go }: ViewProps) {
 }
 
 function SetupView({ go }: ViewProps) { return <><Card title="기본 계획정보" subtitle="발주계획 ID는 저장 시 자동 생성됩니다."><div className="form-grid"><div className="field"><label>발주계획명</label><input className="editable" defaultValue="2026년 8월 기기·옵션 발주계획" /></div><div className="field"><label>기준월도</label><input className="editable" type="month" defaultValue="2026-08" /></div><div className="field"><label>발주 대상 필요월도</label><input className="editable" type="month" defaultValue="2026-10" /></div><div className="field"><label>통화</label><select className="editable" defaultValue="KRW"><option>KRW · 원화</option><option>USD · 달러</option></select></div><div className="field"><label>전월 OL 기준월도</label><input className="editable" type="month" defaultValue="2026-07" /></div><div className="field"><label>전전월 OL 기준월도</label><input className="editable" type="month" defaultValue="2026-06" /></div><div className="field"><label>계산 버전</label><input value="v0.1 · Demo" readOnly /></div><div className="field"><label>현재 상태</label><div style={{ paddingTop: 9 }}><Status tone="warning">작성중</Status></div></div></div><div className="head-actions" style={{ marginTop: 22 }}><button className="btn primary" onClick={() => go("demand")}>계획 생성하고 수요 입력 →</button></div></Card><div className="section-band"><div><h2>업무 플로우</h2><p>이번 1차 프로토타입에서 전체 흐름을 순서대로 확인할 수 있습니다.</p></div></div><Card title="월간 발주계획 처리 순서"><Flow status="작성중" /></Card></>; }
+
+function DemandViewInteractive({ demandConfirmed, confirmDemand, go, demandSources, demandSourceTab, setDemandSourceTab, updateDemandSource, demandErrors }: ViewProps) {
+  const sourceTabs: DemandSourceType[] = ["OL", "SFDC", "Bulk-deal", "과거실적", "수급회의"];
+  const visibleRows = demandSources.filter((row) => row.sourceType === demandSourceTab);
+  const confirmedSummary = demandSources.filter((row) => row.status === "확정").reduce((sum, row) => sum + row.qty, 0);
+  return <>
+    <Card title="수요 원천 입력" subtitle={demandConfirmed ? "수요가 확정되어 입력이 잠겼습니다." : "원천별 수요를 수정한 뒤 수요를 확정합니다."}>
+      <div className="tabs">{sourceTabs.map((tab) => <button key={tab} className={`tab ${demandSourceTab === tab ? "active" : ""}`} onClick={() => setDemandSourceTab(tab)}>{tab}</button>)}</div>
+      {demandErrors.length > 0 && <div className="alert" style={{ margin: "16px 18px" }}><span>!</span><div><strong>수요 확정을 진행할 수 없습니다.</strong>{demandErrors.map((error) => <div key={error}>{error}</div>)}</div></div>}
+      <div className="metric-strip" style={{ margin: 16 }}><div className="metric"><div className="metric-label">확정 원천 행</div><div className="metric-value">{demandSources.filter((row) => row.status === "확정").length}건</div></div><div className="metric"><div className="metric-label">확정수요 합계</div><div className="metric-value">{confirmedSummary.toLocaleString("ko-KR")}대</div></div><div className="metric"><div className="metric-label">확정 상태</div><div className="metric-value" style={{ color: demandConfirmed ? "var(--green)" : "var(--orange)" }}>{demandConfirmed ? "확정완료" : "검토중"}</div></div></div>
+      <div className="table-wrap"><table><thead><tr><th>원천</th><th>품목코드</th><th>기종</th><th>필요월도</th><th className="num">수량</th><th>상태</th><th>비고</th></tr></thead><tbody>{visibleRows.map((row) => <tr key={row.id}><td>{row.sourceType}</td><td><strong>{row.itemCode}</strong></td><td>{row.model}</td><td><input className="editable compact-input" type="month" value={row.needMonth} disabled={demandConfirmed} onChange={(event) => updateDemandSource(row.id, { needMonth: event.target.value })} /></td><td className="num"><input className="editable compact-number" type="number" min="0" value={row.qty} disabled={demandConfirmed} onChange={(event) => updateDemandSource(row.id, { qty: Number(event.target.value) })} /></td><td><select className="editable compact-select" value={row.status} disabled={demandConfirmed} onChange={(event) => updateDemandSource(row.id, { status: event.target.value as DemandSourceRow["status"] })}><option>확정</option><option>조건부</option><option>참고</option><option>제외</option></select></td><td>{row.note}</td></tr>)}</tbody></table></div>
+      {visibleRows.length === 0 && <div className="empty-state">이 원천에는 현재 입력된 데이터가 없습니다.</div>}
+    </Card>
+    <div className="grid-2" style={{ marginTop: 18 }}><Card title="수요 검증 체크" subtitle="확정 전 오류를 확인합니다."><div className="checklist"><div className="check-row"><div className="check-mark">✓</div><div><strong>품목·기종 마스터 검증</strong><div className="muted">등록된 품목과 기종만 확정 대상입니다.</div></div></div><div className="check-row"><div className="check-mark">✓</div><div><strong>필요월도·수량 검증</strong><div className="muted">기준월도 이후의 월도와 0 이상 수량을 확인합니다.</div></div></div><div className="check-row"><div className={demandConfirmed ? "check-mark" : "check-mark pending"}>{demandConfirmed ? "✓" : "!"}</div><div><strong>수요 버전 잠금</strong><div className="muted">{demandConfirmed ? "v0.1 확정본이 잠겼습니다." : "확정 버튼 실행 후 잠깁니다."}</div></div></div></div></Card><Card title="수급회의 확정" subtitle="확정수요에 반영할 회의 조정분을 확인합니다."><div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr" }}><div className="field"><label>회의일</label><input className="editable" type="date" defaultValue="2026-08-12" disabled={demandConfirmed} /></div><div className="field"><label>확정자</label><input className="editable" defaultValue="SCM 담당자" disabled={demandConfirmed} /></div><div className="field" style={{ gridColumn: "1 / -1" }}><label>조정사유</label><input className="editable" defaultValue="SFDC 중요 Pipeline 및 Bulk-deal 반영" disabled={demandConfirmed} /></div></div><div className="head-actions" style={{ marginTop: 18 }}><button className="btn primary" onClick={confirmDemand} disabled={demandConfirmed}>{demandConfirmed ? "수요 확정 완료 ✓" : "수요 검증 후 확정"}</button></div></Card></div>
+    <div className="head-actions" style={{ marginTop: 18, justifyContent: "flex-end" }}><button className="btn" onClick={() => go("inventory")}>재고·Open PO 입력으로 →</button></div>
+  </>;
+}
 
 function DemandView({ demandConfirmed, confirmDemand, go }: ViewProps) { return <><Card title="수요 원천 입력" subtitle="데모 데이터가 입력되어 있습니다. 실제 CSV 업로드는 다음 단계에서 연결합니다."><div className="tabs"><button className="tab active">OL</button><button className="tab">SFDC Pipeline</button><button className="tab">Bulk-deal</button><button className="tab">과거 실적</button><button className="tab">수급회의</button></div><div className="table-wrap"><table><thead><tr><th>원천</th><th>품목코드</th><th>기종</th><th>필요월도</th><th className="num">수량</th><th>상태</th><th>비고</th></tr></thead><tbody><tr><td>OL</td><td><strong>DEV-A3</strong></td><td>A3-A</td><td>2026-10</td><td className="num">100</td><td><Status tone="success">확정</Status></td><td className="muted">영업 1팀 제출</td></tr><tr><td>SFDC</td><td><strong>DEV-A3</strong></td><td>A3-A</td><td>2026-10</td><td className="num">15</td><td><Status tone="success">반영</Status></td><td className="muted">중요 Pipeline</td></tr><tr><td>Bulk-deal</td><td><strong>DEV-A3</strong></td><td>A3-A</td><td>2026-10</td><td className="num">10</td><td><Status tone="warning">검토</Status></td><td className="muted">사전 재고 확보 여부</td></tr><tr><td>수급회의</td><td><strong>DEV-A3</strong></td><td>A3-A</td><td>2026-10</td><td className="num">5</td><td><Status tone="success">확정</Status></td><td className="muted">회의 조정분</td></tr><tr><td>OL</td><td><strong>DEV-A4</strong></td><td>A4-B</td><td>2026-10</td><td className="num">85</td><td><Status tone="success">확정</Status></td><td className="muted">영업 1팀 제출</td></tr></tbody></table></div></Card><div className="grid-2" style={{ marginTop: 18 }}><Card title="수요 검증 체크"><div className="checklist"><div className="check-row"><div className="check-mark">✓</div><div><strong>필수 컬럼 및 코드 검증</strong><div className="muted">오류 0건 · 중복 0건</div></div></div><div className="check-row"><div className="check-mark">✓</div><div><strong>과거 Trend 비교</strong><div className="muted">A3 기기 전월 OL 대비 +38.9%</div></div></div><div className="check-row"><div className="check-mark pending">!</div><div><strong>Bulk-deal 사전재고 확보</strong><div className="muted">수급회의에서 확인 필요</div></div></div></div></Card><Card title="수급회의 확정" subtitle="수요 확정 전 조정사유를 남깁니다."><div className="form-grid" style={{ gridTemplateColumns: "1fr 1fr" }}><div className="field"><label>회의일</label><input className="editable" type="date" defaultValue="2026-08-12" /></div><div className="field"><label>확정자</label><input className="editable" defaultValue="SCM 담당자" /></div><div className="field" style={{ gridColumn: "1 / -1" }}><label>조정사유</label><input className="editable" defaultValue="SFDC 중요 Pipeline 및 Bulk-deal 반영" /></div></div><div className="head-actions" style={{ marginTop: 18 }}><button className="btn primary" onClick={confirmDemand}>{demandConfirmed ? "수요 확정 완료 ✓" : "당월 수요 확정"}</button></div></Card></div><div className="head-actions" style={{ marginTop: 18, justifyContent: "flex-end" }}><button className="btn" onClick={() => go("inventory")}>재고·Open PO 입력으로 →</button></div></>; }
 
