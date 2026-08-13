@@ -35,6 +35,10 @@ h1 { margin:4px 0 7px; font-size:26px; letter-spacing:-.03em; }
 .btn.danger { color:#a73535; border-color:#efbcbc; background:#fff; }
 .kpi-grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; margin-bottom:18px; }
 .kpi { background:#fff; border:1px solid var(--line); border-radius:10px; padding:17px 18px; box-shadow:0 2px 8px rgba(24,53,78,.03); }
+.kpi-interactive { cursor:pointer; transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.kpi-interactive:hover, .kpi-interactive:focus-visible { border-color:#8fc1de; box-shadow:0 8px 20px rgba(47,128,200,.14); transform:translateY(-2px); outline:none; }
+.kpi-interactive:hover .kpi-icon, .kpi-interactive:focus-visible .kpi-icon { background:#dff3f2; color:#159a91; }
+.kpi-action { margin-top:10px; color:var(--blue); font-size:11px; font-weight:700; }
 .kpi-top { display:flex; justify-content:space-between; gap:10px; color:var(--muted); font-size:12px; }
 .kpi-icon { width:28px; height:28px; border-radius:8px; background:var(--blue-soft); color:var(--blue); display:grid; place-items:center; font-size:14px; }
 .kpi-value { margin-top:11px; font-size:24px; font-weight:700; letter-spacing:-.04em; }
