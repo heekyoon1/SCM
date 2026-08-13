@@ -1,8 +1,8 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap');
 
 :root { --navy:#12263f; --navy-2:#1d3856; --blue:#2f80c8; --blue-soft:#eaf4fc; --ink:#1d2a36; --muted:#6e7c89; --line:#d9e1e8; --bg:#f5f7fa; --white:#fff; --green:#208a64; --green-soft:#e4f5ee; --orange:#b96d15; --orange-soft:#fff3df; --red:#b23a3a; --red-soft:#fdecec; }
-* { box-sizing:border-box; }
-html, body { margin:0; min-height:100%; background:var(--bg); color:var(--ink); font-family:'IBM Plex Sans KR', Arial, sans-serif; }
+* { box-sizing:border-box; word-break:keep-all; overflow-wrap:normal; }
+html, body { margin:0; min-height:100%; background:var(--bg); color:var(--ink); font-family:'IBM Plex Sans KR', Arial, sans-serif; word-break:keep-all; overflow-wrap:normal; }
 button, input, select { font:inherit; }
 button { cursor:pointer; }
 .app-shell { min-height:100vh; display:flex; }
@@ -61,12 +61,17 @@ h1 { margin:4px 0 7px; font-size:26px; letter-spacing:-.03em; }
 .flow-step { flex:1 0 108px; text-align:center; position:relative; min-width:108px; }
 .flow-step:not(:last-child)::after { content:''; height:3px; width:calc(100% - 44px); background:#dce4e8; position:absolute; top:19px; left:calc(50% + 22px); border-radius:99px; }
 .flow-step.done:not(:last-child)::after { background:#1bb3a6; }
-.flow-dot { width:38px; height:38px; border-radius:12px; margin:0 auto 10px; display:grid; place-items:center; font-size:19px; font-weight:700; background:#fff; color:#aab6bd; border:2px solid #d8e0e4; position:relative; z-index:1; }
+.flow-step { cursor:pointer; }
+.flow-dot { width:38px; height:38px; border-radius:12px; margin:0 auto 10px; display:grid; place-items:center; font-size:19px; font-weight:700; background:#fff; color:#aab6bd; border:2px solid #d8e0e4; position:relative; z-index:1; transition:background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
 .flow-dot::after { content:''; width:10px; height:10px; border-radius:3px; background:#cdd7dc; }
 .flow-step.done .flow-dot { background:#1bb3a6; border-color:#1bb3a6; color:#fff; box-shadow:0 0 0 5px #e1f6f3; }
 .flow-step.done .flow-dot::after { display:none; }
 .flow-step.current .flow-dot { background:#19b3a8; border-color:#19b3a8; color:#fff; box-shadow:0 0 0 5px #dff6f3; }
 .flow-step.current .flow-dot::after { background:#fff; }
+.flow-step:hover .flow-dot { background:#fff4c7; border-color:#e4c45b; color:#8a6a16; box-shadow:0 0 0 5px #fff8df; transform:translateY(-2px); }
+.flow-step:hover .flow-dot::after { background:#d3aa32; }
+.flow-step.done:hover .flow-dot, .flow-step.current:hover .flow-dot { background:#fff4c7; border-color:#e4c45b; color:#8a6a16; }
+.flow-step.done:hover .flow-dot::after, .flow-step.current:hover .flow-dot::after { display:block; background:#d3aa32; }
 .flow-label { font-size:13px; color:#223445; font-weight:700; white-space:nowrap; }
 .flow-description { margin-top:5px; color:var(--muted); font-size:10px; white-space:nowrap; }
 .flow-step.done .flow-label, .flow-step.current .flow-label { color:#142b3e; }
