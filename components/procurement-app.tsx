@@ -34,9 +34,17 @@ function Kpi({ label, value, note, icon, tone = "normal" }: { label: string; val
 }
 
 function Flow({ status }: { status: string }) {
-  const steps = ["작성중", "수요입력", "재고입력", "계산완료", "예외검토", "확정", "보고자료"];
+  const steps = [
+    ["발주계획", "기본 정보 설정"],
+    ["수요확정", "OL·SFDC·수급회의"],
+    ["재고확인", "재고·Open PO 반영"],
+    ["발주산출", "기기·옵션 계산"],
+    ["예외검토", "Flex·MOQ 확인"],
+    ["발주확정", "최종 발주량 확정"],
+    ["보고자료", "금액·비교자료 출력"],
+  ];
   const current = status === "작성중" ? 0 : status === "수요입력완료" ? 1 : status === "재고입력완료" ? 2 : status === "계산완료" ? 3 : status === "예외검토중" ? 4 : status === "확정" ? 5 : 6;
-  return <div className="flow">{steps.map((step, index) => <div key={step} className={`flow-step ${index < current ? "done" : ""} ${index === current ? "current" : ""}`}><div className="flow-dot">{index < current ? "✓" : index + 1}</div><div className="flow-label">{step}</div></div>)}</div>;
+  return <div className="flow-card"><div className="flow">{steps.map(([step, description], index) => <div key={step} className={`flow-step ${index < current ? "done" : ""} ${index === current ? "current" : ""}`}><div className="flow-dot">{index < current ? "✓" : ""}</div><div className="flow-label">{step}</div><div className="flow-description">{description}</div></div>)}</div></div>;
 }
 
 export default function ProcurementApp() {
